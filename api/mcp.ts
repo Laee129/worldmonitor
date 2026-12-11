@@ -1,11 +1,24 @@
-// Vercel-edge route entry. The implementation lives under ./mcp/; this file
-// stays here so the deployed route URL (`/api/mcp`) doesn't move.
+// Vercel route entry (Node.js runtime — see the config note below). The
+// implementation lives under ./mcp/; this file stays here so the deployed
+// route URL (`/api/mcp`) doesn't move.
 
 import { latestProtocolVersion, supportedProtocolVersions } from './mcp/constants';
 
-export const config = { runtime: 'edge' };
+// Node, not Edge: the edge bundle measured 1.02 MB (gzip-9), over the 1 MiB
+// Hobby edge ceiling, and the first Vercel deploy failed on it
+// (dpl_2jMuddRKE6gQTdBLLaJLxcHBeTwT). Node functions allow 250 MB, so the
+// size gate no longer applies. Vercel's Node runtime calls a `default`
+// export as (req, res), not as a Web Request (#4749, api/mcp-proxy.ts) —
+// so this route exports per-method Web handlers and NO default, exactly
+// like api/mcp-proxy.ts:1173. maxDuration 60 keeps slow downstream tool
+// calls inside the Hobby allowance. Everything below this line is
+// unchanged: the named re-exports are the test contract (notably
+// `__testing__`, used by tests/mcp-tool-output-contracts.test.mjs).
+export const config = { runtime: 'nodejs', maxDuration: 60 };
 
-export { default } from './mcp/handler';
+import handler from './mcp/handler';
+
+export { handler as GET, handler as POST, handler as HEAD, handler as OPTIONS };
 export { mcpHandler } from './mcp/handler';
 export {
   applyPerMinuteLimit,
